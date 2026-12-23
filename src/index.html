@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GIF Atölyesi</title>
+<link rel="icon" href="%%ICON%%">
+<script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem('gifatolyesi.tema'))||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){document.documentElement.dataset.theme='light'}
+if(location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname))document.write('<script src="/js/neutralino.js"><\/script>');</script>
+<style>
+%%CSS%%</style>
+</head>
+<body>
+<header>
+  <img class="logo" src="%%ICON%%" alt=""><h1>GIF Atölyesi</h1>
+  <button class="b" id="open" data-i="open">Aç</button>
+  <button class="b ic q" id="undo" data-i="undo" title="Geri al (Ctrl+Z)" aria-label="Geri al" disabled></button>
+  <button class="b ic q" id="redo" data-i="redo" title="Yinele (Ctrl+Y)" aria-label="Yinele" disabled></button>
+  <span class="fname" id="fname"></span>
+  <button class="b" id="recStop" data-i="rec" hidden>Kaydı durdur</button>
+  <button class="b ic q" id="theme" data-i="theme" title="Açık / koyu tema" aria-label="Tema değiştir"></button>
+  <button class="b ic q wide" id="help" data-i="help" title="Kısayollar (?)" aria-label="Kısayollar"></button>
+  <div class="menu"><button class="b" id="moreB" aria-haspopup="true">Diğer</button><div id="more" hidden><button id="mRec" data-i="rec">Ekranı kaydet</button><button id="mFrame" data-i="image" data-need class="off">Bu kareyi PNG kaydet</button><button id="mHelp" data-i="help">Kısayollar</button></div></div>
+</header>
+<main>
+  <nav class="rail off" id="rail" data-need aria-label="Araçlar">
+    <button data-t="src" data-i="film">Kaynak</button><button data-t="crop" data-i="crop">Kırp</button><button data-t="time" data-i="speed">Hız</button><button data-t="frames" data-i="grid">Kareler</button><button data-t="color" data-i="color">Renk</button><button data-t="layer" data-i="layer">Katman</button><button data-t="canvas" data-i="canvas">Tuval</button>
+  </nav>
+  <aside id="panel" aria-label="Araç ayarları"><h2 class="t">Kaynak</h2><div class="sec"><p class="h" style="margin:0">Başlamak için bir video, GIF veya görsel açın.</p></div></aside>
+  <section id="center">
+    <div class="sbar"><div class="seg off" data-need><button id="vEdit" class="on">Düzenleme</button><button id="vOut" disabled>Çıktı</button></div><span class="m" id="meta"></span></div>
+    <div id="view">
+      <div id="empty"><img src="%%ICON%%" alt=""><h2>Video veya GIF açın</h2><p>Dosyayı buraya sürükleyin. Dosyalarınız bu bilgisayardan çıkmaz.</p><div class="r"><button class="b p" id="eOpen" data-i="open">Dosya seç</button><button class="b" id="eRec" data-i="rec">Ekranı kaydet</button></div><p style="margin:16px 0 0;font-size:12px">MP4, MOV, WebM, GIF veya birden çok görsel</p></div>
+      <div id="stage" class="chk" hidden><canvas id="cv"></canvas><div id="ovl"></div></div>
+      <div id="outV" hidden style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"></div>
+      <div id="busy" hidden role="status"><span id="busyT"></span><progress id="busyP" max="1" style="margin:6px 0 0"></progress></div>
+    </div>
+    <div class="trans off" data-need><span class="tm" id="tNow">0:00,00</span><button class="b ic q" id="prev" data-i="prev" title="Önceki kare (←)" aria-label="Önceki kare"></button><button class="b ic" id="play" data-i="play" title="Oynat (Boşluk)" aria-label="Oynat veya duraklat"></button><button class="b ic q" id="next" data-i="next" title="Sonraki kare (→)" aria-label="Sonraki kare"></button><span class="tm" id="tFr"></span></div>
+  </section>
+  <aside id="exp" class="off" data-need aria-label="Çıktı ayarları">
+    <h2 class="t">Çıktı</h2>
+    <div class="sec">
+      <div class="seg" data-x="fmt"><button data-v="gif">GIF</button><button data-v="webp">WebP</button><button data-v="mp4">MP4</button><button data-v="png">PNG</button></div>
+      <p class="h" data-fmt="webp">Gerçek görüntülerde genellikle GIF'ten küçük ve daha temizdir. Tarayıcılarda açılır, Office'te açılmayabilir.</p><p class="h" data-fmt="mp4">En küçük dosya. Sesi içermez.</p><p class="h" data-fmt="png">Her kare ayrı PNG olarak bir ZIP içinde kaydedilir.</p>
+    </div>
+    <div class="sec"><h3>Hazır ayarlar</h3><div class="r"><button class="b" data-act="preset" data-v="Dengeli">Dengeli</button><button class="b" data-act="preset" data-v="Küçük dosya">Küçük dosya</button><button class="b" data-act="preset" data-v="Yüksek kalite">Yüksek kalite</button><button class="b" data-act="preset" data-v="Sunum">Sunum</button><button class="b" data-act="preset" data-v="E-posta">E-posta (8 MB)</button></div></div>
+    <div class="sec">
+      <div class="f"><label for="oW">Boyut (px)</label><input id="oW" type="number" min="4" max="1920" aria-label="Genişlik"><span>×</span><input id="oH" type="number" min="4" max="1920" aria-label="Yükseklik"></div>
+      <div class="f"><label class="ck" style="flex:1;margin:0;color:inherit"><input type="checkbox" data-b="lock">Oranı koru</label><button class="b" data-act="wsrc">Özgün boyut</button></div>
+      <div class="f" data-kind="video"><label for="oF">Kare hızı</label><input class="g" id="oF" type="number" data-b="fps" min="0.5" max="50" step="any"><button class="b" data-act="fpsrc" title="Videonun kendi kare hızı">Videodan</button></div>
+      <div class="f" data-fmt="gif webp"><label for="oT">Hedef (MB)</label><input class="g" id="oT" type="number" data-x="target" min="0" max="2000" step="any"><span class="h" style="margin:0">0 = kapalı</span></div>
+    </div>
+    <div class="sec" data-fmt="gif"><div class="f"><label for="xlossy">Sıkıştırma</label><input class="g" type="range" data-x="lossy" min="0" max="100" aria-label="Sıkıştırma"><input class="s" id="xlossy" type="number" data-x="lossy" min="0" max="100"></div>
+      <details><summary>Gelişmiş</summary>
+        <div class="f"><label for="xc">Renk sayısı</label><select class="g" id="xc" data-x="colors" data-num><option>256</option><option>192</option><option>128</option><option>96</option><option>64</option><option>32</option><option>16</option><option>8</option></select></div>
+        <div class="f"><label for="xd">Renk geçişi</label><select class="g" id="xd" data-x="dither"><option value="hq">Yüksek kalite</option><option value="fs">Floyd–Steinberg</option><option value="bayer">Bayer (küçük dosya)</option><option value="none">Yok</option></select></div>
+        <div class="f"><label for="xp">Palet</label><select class="g" id="xp" data-x="palette"><option value="global">Tek palet</option><option value="local">Kare başına</option></select></div>
+        <div class="f"><label for="xt">Fark eşiği</label><input class="g" id="xt" type="number" data-x="tol" min="0" max="80"></div>
+        <label class="ck"><input type="checkbox" data-x="diff">Yalnız değişen alanı yaz</label>
+      </details></div>
+    <div class="sec" data-fmt="webp"><div class="f"><label for="xq">Kalite</label><input class="g" type="range" data-x="webpq" min="10" max="100" aria-label="Kalite"><input class="s" id="xq" type="number" data-x="webpq" min="10" max="100"></div></div>
+    <div class="sec" data-fmt="mp4"><div class="f"><span class="l">Kalite</span><div class="seg g" data-x="mp4q"><button data-v="low">Düşük</button><button data-v="mid">Orta</button><button data-v="high">Yüksek</button></div></div></div>
+    <div class="sec" data-fmt="gif webp"><div class="f" style="margin:0"><label for="xl">Döngü</label><input class="g" id="xl" type="number" data-x="loop" min="0" max="1000"><span class="h" style="margin:0">0 = sonsuz</span></div></div>
+    <div class="foot">
+      <div class="est"><span class="h">Tahmini dosya boyutu</span><b id="estB">–</b><span class="h" id="estH"></span></div>
+      <div id="prog" hidden><progress id="pgB" max="1"></progress><span class="h" id="pgT" role="status"></span></div>
+      <button class="b p w" id="expB" style="margin-top:10px" title="Ctrl+E"><span id="expL">GIF oluştur</span></button>
+      <div id="res" class="est" hidden style="margin-top:12px"><span class="h">Oluşturuldu</span><b id="resB"></b><span class="h" id="resH"></span><button class="b w" id="save" data-i="save" style="margin-top:8px" title="Ctrl+S">Kaydet</button></div>
+    </div>
+  </aside>
+</main>
+<footer id="tl" class="off" data-need><div id="strip"><canvas id="sc"></canvas><i class="dim" id="d1"></i><i class="dim" id="d2"></i><i class="tr" id="trr"></i><i class="th" id="tA" title="Başlangıç"></i><i class="th" id="tB" title="Bitiş"></i><i class="ph" id="ph"></i></div><div class="tlf"><span id="tl0"></span><span id="tlm"></span><span id="tl1"></span></div></footer>
+<div id="toast" hidden role="status"></div>
+<dialog id="dlg"><h2>Kısayollar</h2><dl class="kv" style="gap:8px 12px"><dt><kbd>Boşluk</kbd></dt><dd>Oynat / duraklat</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Kare kare ilerle (Shift: 10 kare)</dd><dt><kbd>I</kbd> <kbd>O</kbd></dt><dd>Başlangıç / bitiş noktası</dd><dt><kbd>Ctrl</kbd> <kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>Geri al / yinele</dd><dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Çıktıyı oluştur</dd><dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Çıktıyı kaydet</dd><dt><kbd>Ctrl</kbd> <kbd>V</kbd></dt><dd>Panodaki resmi katman ekle</dd><dt><kbd>Delete</kbd></dt><dd>Seçili katmanı veya kareleri sil</dd></dl><button class="b w" id="dlgX" style="margin-top:16px">Kapat</button></dialog>
+<script>
+'use strict';
+%%JS%%
+</script>
+</body>
+</html>

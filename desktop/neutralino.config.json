@@ -1,6 +1,6 @@
 {
   "applicationId": "local.gifatolyesi",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "defaultMode": "window",
   "port": 0,
   "documentRoot": "/resources/",
@@ -15,7 +15,8 @@
   "nativeAllowList": [
     "app.exit",
     "os.showSaveDialog",
-    "filesystem.writeBinaryFile"
+    "filesystem.writeBinaryFile",
+    "filesystem.appendBinaryFile"
   ],
   "modes": {
     "window": {
