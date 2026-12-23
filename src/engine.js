@@ -163,22 +163,31 @@ class Mp4Sink{
   }
 }
 
-/* ===== PNG kareleri (ZIP) ===== */
+/* ===== Tek tek kareler (klasör veya ZIP) ===== */
 const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
 function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0;}
-class PngSink{
-  constructor(){Object.assign(this,{parts:[],cen:[],off:0,n:0,bytes:0});}
+/* Kareleri tek tek PNG/JPG yazar. o.dir verilirse klasöre, verilmezse ZIP'e. Aynı anda en çok 4 kare işlenir. */
+class FrameSink{
+  constructor(W,H,o){Object.assign(this,{o,files:[],n:0,bytes:0,live:new Set(),noPixels:true,pad:Math.max(4,String(o.count||0).length)});}
   async init(){}
   async add(img,delay,full,canvas){
-    const b=await toBlob(canvas,'image/png'),u=new Uint8Array(await b.arrayBuffer()),nm=fcc(`kare_${String(++this.n).padStart(4,'0')}.png`);
-    const c=cat(le(crc32(u),4),le(u.length,4),le(u.length,4),le(nm.length,2),le(0,2));
-    this.parts.push(cat(le(0x04034b50,4),le(20,2),le(0,4),le(0,2),le(0x21,2),c,nm),b);
-    this.cen.push(cat(le(0x02014b50,4),le(20,2),le(20,2),le(0,4),le(0,2),le(0x21,2),c,le(0,10),le(this.off,4),nm));
-    this.off+=30+nm.length+u.length;this.bytes+=u.length;
+    if(this.err)throw this.err;
+    const i=this.n++,jpg=this.o.imgf==='jpg',name=`kare_${String(i+1).padStart(this.pad,'0')}.${jpg?'jpg':'png'}`;
+    const p=(async()=>{const b=await toBlob(canvas,jpg?'image/jpeg':'image/png',jpg?this.o.jpgq/100:undefined);
+      if(this.o.dir)await this.o.dir.write(name,b);else this.files[i]={nm:fcc(name),b,crc:crc32(new Uint8Array(await b.arrayBuffer()))};
+      this.bytes+=b.size;})().catch(e=>{this.err=this.err||e;}).finally(()=>this.live.delete(p));
+    this.live.add(p);while(this.live.size>=4)await Promise.race(this.live);
   }
-  async settle(){}
-  async finish(){const cs=this.cen.reduce((a,x)=>a+x.length,0);
-    return new Blob([...this.parts,...this.cen,cat(le(0x06054b50,4),le(0,4),le(this.n,2),le(this.n,2),le(cs,4),le(this.off,4),le(0,2))],{type:'application/zip'});}
+  async settle(){await Promise.all(this.live);if(this.err)throw this.err;}
+  async finish(){
+    await this.settle();if(this.o.dir)return null;
+    const parts=[],cen=[];let off=0;
+    for(const f of this.files){const c=cat(le(f.crc,4),le(f.b.size,4),le(f.b.size,4),le(f.nm.length,2),le(0,2));
+      parts.push(cat(le(0x04034b50,4),le(20,2),le(0,4),le(0,2),le(0x21,2),c,f.nm),f.b);
+      cen.push(cat(le(0x02014b50,4),le(20,2),le(20,2),le(0,4),le(0,2),le(0x21,2),c,le(0,10),le(off,4),f.nm));off+=30+f.nm.length+f.b.size;}
+    const cs=cen.reduce((a,x)=>a+x.length,0);
+    return new Blob([...parts,...cen,cat(le(0x06054b50,4),le(0,4),le(this.n,2),le(this.n,2),le(cs,4),le(off,4),le(0,2))],{type:'application/zip'});
+  }
 }
 
 /* ===== MP4/MOV ayrıştırıcı (WebCodecs için) ===== */

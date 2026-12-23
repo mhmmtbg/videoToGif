@@ -40,8 +40,8 @@ if(location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostn
   <aside id="exp" class="off" data-need aria-label="Çıktı ayarları">
     <h2 class="t">Çıktı</h2>
     <div class="sec">
-      <div class="seg" data-x="fmt"><button data-v="gif">GIF</button><button data-v="webp">WebP</button><button data-v="mp4">MP4</button><button data-v="png">PNG</button></div>
-      <p class="h" data-fmt="webp">Gerçek görüntülerde genellikle GIF'ten küçük ve daha temizdir. Tarayıcılarda açılır, Office'te açılmayabilir.</p><p class="h" data-fmt="mp4">En küçük dosya. Sesi içermez.</p><p class="h" data-fmt="png">Her kare ayrı PNG olarak bir ZIP içinde kaydedilir.</p>
+      <div class="seg" data-x="fmt"><button data-v="gif">GIF</button><button data-v="webp">WebP</button><button data-v="mp4">MP4</button><button data-v="png">Kareler</button></div>
+      <p class="h" data-fmt="webp">Gerçek görüntülerde genellikle GIF'ten küçük ve daha temizdir. Tarayıcılarda açılır, Office'te açılmayabilir.</p><p class="h" data-fmt="mp4">En küçük dosya. Sesi içermez.</p><p class="h" data-fmt="png">Her kare ayrı bir resim dosyası olur (kare_0001, kare_0002…).</p>
     </div>
     <div class="sec"><h3>Hazır ayarlar</h3><div class="r"><button class="b" data-act="preset" data-v="Dengeli">Dengeli</button><button class="b" data-act="preset" data-v="Küçük dosya">Küçük dosya</button><button class="b" data-act="preset" data-v="Yüksek kalite">Yüksek kalite</button><button class="b" data-act="preset" data-v="Sunum">Sunum</button><button class="b" data-act="preset" data-v="E-posta">E-posta (8 MB)</button></div></div>
     <div class="sec">
@@ -58,6 +58,12 @@ if(location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostn
         <div class="f"><label for="xt">Fark eşiği</label><input class="g" id="xt" type="number" data-x="tol" min="0" max="80"></div>
         <label class="ck"><input type="checkbox" data-x="diff">Yalnız değişen alanı yaz</label>
       </details></div>
+    <div class="sec" data-fmt="png">
+      <div class="f"><span class="l">Kayıt yeri</span><div class="seg g" data-x="dest"><button data-v="dir">Klasör</button><button data-v="zip">ZIP</button></div></div>
+      <div class="f"><span class="l">Resim türü</span><div class="seg g" data-x="imgf"><button data-v="png">PNG</button><button data-v="jpg">JPG</button></div></div>
+      <div class="f" id="jq"><label for="xj">JPG kalitesi</label><input class="g" type="range" data-x="jpgq" min="30" max="100" aria-label="JPG kalitesi"><input class="s" id="xj" type="number" data-x="jpgq" min="30" max="100"></div>
+      <div data-kind="video"><label class="ck"><input type="checkbox" data-x="allf">Videonun tüm kareleri</label><p class="h">Açıkken seçili aralıktaki her kare sırayla kaydedilir; kare hızı, hız, yön ve kare silme ayarları dikkate alınmaz. Kapalıyken GIF'e girecek kareler kaydedilir.</p></div>
+    </div>
     <div class="sec" data-fmt="webp"><div class="f"><label for="xq">Kalite</label><input class="g" type="range" data-x="webpq" min="10" max="100" aria-label="Kalite"><input class="s" id="xq" type="number" data-x="webpq" min="10" max="100"></div></div>
     <div class="sec" data-fmt="mp4"><div class="f"><span class="l">Kalite</span><div class="seg g" data-x="mp4q"><button data-v="low">Düşük</button><button data-v="mid">Orta</button><button data-v="high">Yüksek</button></div></div></div>
     <div class="sec" data-fmt="gif webp"><div class="f" style="margin:0"><label for="xl">Döngü</label><input class="g" id="xl" type="number" data-x="loop" min="0" max="1000"><span class="h" style="margin:0">0 = sonsuz</span></div></div>
@@ -65,6 +71,8 @@ if(location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostn
       <div class="est"><span class="h">Tahmini dosya boyutu</span><b id="estB">–</b><span class="h" id="estH"></span></div>
       <div id="prog" hidden><progress id="pgB" max="1"></progress><span class="h" id="pgT" role="status"></span></div>
       <button class="b p w" id="expB" style="margin-top:10px" title="Ctrl+E"><span id="expL">GIF oluştur</span></button>
+      <button class="b w" id="frB" data-i="open" data-fmt="gif webp mp4" style="margin-top:6px">Tüm kareleri klasöre kaydet</button>
+      <div id="resD" class="est" hidden style="margin-top:12px"><b id="dirB" style="font-size:16px"></b><span class="h" id="dirH" style="overflow-wrap:anywhere"></span><button class="b w" id="dirO" data-i="open" style="margin-top:8px">Klasörü aç</button></div>
       <div id="res" class="est" hidden style="margin-top:12px"><span class="h">Oluşturuldu</span><b id="resB"></b><span class="h" id="resH"></span><button class="b w" id="save" data-i="save" style="margin-top:8px" title="Ctrl+S">Kaydet</button></div>
     </div>
   </aside>
