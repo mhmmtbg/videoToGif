@@ -11,8 +11,8 @@
 
 - **Kaynak:** video, GIF, birden çok görsel, ekran kaydı. Çözünürlük, süre ve kare hızı dosyadan okunur.
 - **Tahribatsız düzenleme:** kırpma, döndürme, hız, ters / ileri-geri oynatma, kare silme-taşıma-çoğaltma, renk ve efekt, tuval. Her ayar sonradan değiştirilebilir; sınırsıza yakın geri al / yinele.
-- **Katmanlar:** metin, süre/kare sayacı, resim, ok, kutu, sansür. Görüntü üzerinde sürüklenir, görünme zamanı verilir.
-- **Çıktı:** GIF, animasyonlu WebP, MP4 (H.264, sessiz), tüm kareler tek tek PNG/JPG olarak (klasöre veya ZIP). Dışa aktarmadan önce örnek karelerden boyut tahmini; hedef boyuta (MB) otomatik küçültme; GIF için kayıplı sıkıştırma.
+- **Katmanlar:** metin, zaman etiketi (6 stil, 7 biçim, başlangıç kaydırma), resim, ok, kutu, sansür. Görüntü üzerinde sürüklenir, görünme zamanı verilir.
+- **Çıktı:** GIF, animasyonlu WebP, MP4 (H.264, sessiz), tüm kareler tek tek PNG/JPG olarak (klasöre veya ZIP). Katmanlar ve zaman etiketleri karelere de işlenir. Kareler panelinde seçilenler ayrı kaydedilebilir veya yeni bir GIF yapılabilir. Dışa aktarmadan önce örnek karelerden boyut tahmini; hedef boyuta (MB) otomatik küçültme; GIF için kayıplı sıkıştırma.
 - **Bellek:** kareler sırayla işlenir, tümü RAM'e alınmaz. Kare sayısı sınırı yoktur. En büyük kenar 1920 pikseldir.
 
 ## Sınırlar

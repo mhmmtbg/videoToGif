@@ -172,7 +172,7 @@ class FrameSink{
   async init(){}
   async add(img,delay,full,canvas){
     if(this.err)throw this.err;
-    const i=this.n++,jpg=this.o.imgf==='jpg',name=`kare_${String(i+1).padStart(this.pad,'0')}.${jpg?'jpg':'png'}`;
+    const i=this.n++,jpg=this.o.imgf==='jpg',name=`kare_${String(this.o.nums?this.o.nums[i]:i+1).padStart(this.pad,'0')}.${jpg?'jpg':'png'}`;
     const p=(async()=>{const b=await toBlob(canvas,jpg?'image/jpeg':'image/png',jpg?this.o.jpgq/100:undefined);
       if(this.o.dir)await this.o.dir.write(name,b);else this.files[i]={nm:fcc(name),b,crc:crc32(new Uint8Array(await b.arrayBuffer()))};
       this.bytes+=b.size;})().catch(e=>{this.err=this.err||e;}).finally(()=>this.live.delete(p));
