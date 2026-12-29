@@ -118,10 +118,24 @@ const info=(s,i)=>({i,n:s.length,time:s[i].at,src:isVid()?s[i].t:s[i].at,total:t
 
 /* Dosyadaki döndürme bilgisini uygular */
 function upright(s){const r=s.rot||0;if(!r)return im=>im;const[c,x]=mk(s.w,s.h),q=r%180,w=q?s.h:s.w,h=q?s.w:s.h;return im=>{x.save();x.translate(s.w/2,s.h/2);x.rotate(r*Math.PI/180);x.drawImage(im,-w/2,-h/2,w,h);x.restore();return c;};}
-async function ffFrame(s,t){const im=await s.ff.at(t,S.playing);if(!s.rot)return im;const r=upright(s)(im);im.close();return r;}
-function paintFF(im){const o=S.ffIm;S.ffIm=im;paint(im);if(o&&o!==im&&o.close)o.close();}
+/* Önizleme kare önbelleği: gezinirken ve yeniden oynatırken aynı kare ikinci kez çözülmez */
+const FC=new Map();let fcBytes=0;
+function fcClear(){for(const b of FC.values())if(b.close)b.close();FC.clear();fcBytes=0;}
+function fcPut(k,b){if(FC.has(k)){if(b.close)b.close();return FC.get(k);}FC.set(k,b);fcBytes+=b.width*b.height*4;
+  for(const[q,x]of FC){if(fcBytes<2.2e8)break;if(x===curIm||x===b)continue;FC.delete(q);fcBytes-=x.width*x.height*4;if(x.close)x.close();}return b;}
+function pvMode(){const g=geom(S.doc),v=pvGeom();return v.cssW*(cropMode()?1:g.w/g.W)/(cropMode()?g.OW:g.cw)*Math.min(2,devicePixelRatio||1)<=.7?2:0;}
+const fcKey=(t,m)=>Math.round(t*1e4)+(m?'y':'t');
+/* Çizim sırası korunur; iptal edilen istek "iptal" hatasıyla döner */
+function ffFrame(s,t,mode=0,op='at'){
+  const k=fcKey(t,mode),c=op==='at'&&FC.get(k);if(c){FC.delete(k);FC.set(k,c);return Promise.resolve(c);}
+  return s.ff[op](t,mode).then(im=>{if(S.src!==s){im.close();throw new Error('kapatıldı');}if(s.rot){const[c2,x]=mk(...(s.rot%180?[im.height,im.width]:[im.width,im.height]));x.translate(c2.width/2,c2.height/2);x.rotate(s.rot*Math.PI/180);x.drawImage(im,-im.width/2,-im.height/2);im.close();im=c2;}return op==='at'?fcPut(k,im):im;});
+}
+/* t'den önceki son anahtar kare (bilinmiyorsa t) */
+function keyT(s,t){const K=s.keys;if(!K||!K.length)return t;let a=0,b=K.length-1;if(K[0]>t)return t;while(a<b){const m=(a+b+1)>>1;K[m]<=t+.002?a=m:b=m-1;}return Math.max(0,K[a]);}
+/* Örnekleme için i. kareye yakın ama ucuza çözülen kare: anahtar kareden en çok max sn uzakta */
+function itemNear(items,i,max){const s=S.src;if(!s.keys||!s.keys.length||!isVid())return i;const t=items[i].e.t,k=keyT(s,t);if(t-k<=max)return i;const w=k+max;let b=i,bd=1e9;for(let q=0;q<items.length;q++){const d=Math.abs(items[q].e.t-w);if(d<bd){bd=d;b=q;}}return b;}
 /* Kaynaktan kareleri verilen sırayla dolaşır; bellekte yalnız birkaç kare tutar. */
-async function iterate(list,cb,stop){
+async function iterate(list,cb,stop,opt){
   const s=S.src;
   if(s.kind!=='video'){for(let j=0;j<list.length;j++){if(stop&&stop())return;await cb(s.frames[list[j].k].im,j);if(j%8===7)await tick();}return;}
   const prov=async(ts,f)=>{
@@ -129,8 +143,8 @@ async function iterate(list,cb,stop){
     if(s.mp4){try{const[c,x]=s.mp4.rot?mk(s.w,s.h):[];
         await decodeMp4(s.mp4,ts,(fr,j)=>{if(c){x.save();x.translate(s.w/2,s.h/2);x.rotate(s.mp4.rot*Math.PI/180);const q=s.mp4.rot%180,w=q?s.h:s.w,h=q?s.w:s.h;x.drawImage(fr,-w/2,-h/2,w,h);x.restore();return f(c,j);}return f(fr,j);},stop);return;
       }catch(e){if(e.fatal)throw e;console.warn('WebCodecs bırakıldı:',e);s.mp4=null;j0=e.at||0;}}
-    if(s.ff&&!s.ff2){const d=new FFDecoder(s.file);await d.open();if(S.src!==s){d.close();return;}s.ff2=d;}
-    if(s.ff2){const up=upright(s);try{await s.ff2.each(ts.slice(j0),async(im,j)=>{await f(up(im),j+j0);n2=j+1;},stop);return;}
+    if(s.ff&&!s.ff2){const d=new FFDecoder(s.file);await d.open();if(S.src!==s){d.close();return;}s.ff2=new FFPool(s.file,d);}
+    if(s.ff2){const up=upright(s);try{await s.ff2.each(ts.slice(j0),async(im,j)=>{await f(im.buf?im:up(im),j+j0);n2=j+1;},stop,opt);return;}
       catch(e){if(e.fatal||s.ff||S.src!==s)throw e;console.warn('ff bırakıldı:',e);s.ff2.close();s.ff2=null;j0+=n2;}}
     await grabByVideo(vid2,ts.slice(j0),s.fps,(v,j)=>f(v,j+j0),stop);
   };
@@ -139,7 +153,7 @@ async function iterate(list,cb,stop){
   if(mono)return prov(list.map(e=>e.t),cb);
   const M=Math.max(8,Math.floor(5e8/(s.w*s.h*4)));
   for(let p=0;p<list.length;p+=M){if(stop&&stop())return;
-    const win=list.slice(p,p+M),ts=[...new Set(win.map(e=>e.t))].sort((a,b)=>a-b),bm=new Map();
+    if(opt)opt={mode:opt.mode};const win=list.slice(p,p+M),ts=[...new Set(win.map(e=>e.t))].sort((a,b)=>a-b),bm=new Map();
     try{await prov(ts,async(im,j)=>{const[c,x]=mk(s.w,s.h);x.drawImage(im,0,0,s.w,s.h);bm.set(ts[j],c);});
       for(let i=0;i<win.length;i++){if(stop&&stop())return;const b=bm.get(win[i].t);if(b)await cb(b,p+i);}
     }finally{bm.forEach(b=>{b.width=b.height=0;});}}
@@ -147,7 +161,7 @@ async function iterate(list,cb,stop){
 
 /* ===== Kaynak yükleme ===== */
 function setSource(src,init){
-  stopPlay();cancelExport();if(S.src){if(S.src.url)URL.revokeObjectURL(S.src.url);if(S.src.ff)S.src.ff.close();if(S.src.ff2)S.src.ff2.close();}S.ffIm=null;
+  stopPlay();cancelExport();if(S.src){if(S.src.url)URL.revokeObjectURL(S.src.url);if(S.src.ff)S.src.ff.close();if(S.src.ff2)S.src.ff2.close();}fcClear();curIm=null;
   S.src=src;S.doc=Object.assign(newDoc(),init);S.seq=buildSeq();curIm=null;S.hist=[];S.redo=[];S.sel=null;S.fsel.clear();S.pos=0;dropProxy();setOut(null);$('resD').hidden=true;S.base=JSON.stringify(S.doc);
   document.body.classList.add('has');$('empty').hidden=true;$('stage').hidden=false;for(const e of document.querySelectorAll('[data-need]'))e.classList.remove('off');
   $('fname').textContent=src.name;S.seq=buildSeq();setTool('src');onDoc();strip();
@@ -165,7 +179,7 @@ async function loadFF(file){
   busy('Video açılıyor…');const d=new FFDecoder(file);
   try{
     const i=await d.open(),q=i.rot%180;if(!(i.dur>0))i.dur=1/(i.fps||25);
-    let fps=i.fps>0&&i.fps<=1000?snap(i.fps):25;const src={kind:'video',file,name:file.name||'video',size:file.size,w:q?i.h:i.w,h:q?i.w:i.h,dur:i.dur,fps,rot:i.rot,ff:d};
+    let fps=i.fps>0&&i.fps<=1000?snap(i.fps):25;const src={kind:'video',file,name:file.name||'video',size:file.size,w:q?i.h:i.w,h:q?i.w:i.h,dur:i.dur,fps,rot:i.rot,ff:d,keys:i.keys};
     stopPlay();vid.removeAttribute('src');vid2.removeAttribute('src');vid.load();vid2.load();setSource(src,{b:i.dur,fps:Math.min(50,fps)});return true;
   }catch(e){d.close();console.warn('ff:',e);toast(ffErr(e,file.name),true);}finally{busy(null);}
 }
@@ -180,7 +194,7 @@ async function loadVideo(file){
     /* MP4/MOV değilse kareler gömülü çözücüyle okunur: oynatarak yakalamaktan hızlı ve kesindir */
     let ff2=null;if(!mp4){ff2=new FFDecoder(file);try{const i=await ff2.open();if(i.w<1)throw 0;}catch(e){console.warn('ff:',e);ff2.close();ff2=null;}}
     const fi=ff2&&ff2.info,fps=mp4?snap(mp4.fps):fi&&fi.fps>0&&fi.fps<=240?snap(fi.fps):await detectFps(vid2);
-    setSource({kind:'video',file,url,name:file.name||'ekran-kaydi.webm',size:file.size,w:vid.videoWidth,h:vid.videoHeight,dur:vid.duration,fps,mp4,ff2,rot:fi?fi.rot:0},{b:vid.duration,fps:Math.min(50,fps||15)});
+    setSource({kind:'video',file,url,name:file.name||'ekran-kaydi.webm',size:file.size,w:vid.videoWidth,h:vid.videoHeight,dur:vid.duration,fps,mp4,ff2:ff2&&new FFPool(file,ff2),rot:fi?fi.rot:0,keys:mp4?mp4.keys.map(k=>mp4.samples[k].pts):fi?fi.keys:null},{b:vid.duration,fps:Math.min(50,fps||15)});
   }catch(e){console.warn(e);own=true;}finally{busy(null);}
   if(own)return loadFF(file);
 }
@@ -281,9 +295,25 @@ function paint(im){
   else{const g=geom(d,p.k);if(cv.width!==g.W||cv.height!==g.H){cv.width=g.W;cv.height=g.H;}render(cx,im,d,g,info(S.seq,S.pos));}
   overlay();playhead();
 }
+let lastPos=0;
 async function show(){ /* duraklatılmışken geçerli kareyi göster (istekler birleştirilir) */
-  if(!S.src)return;if(showing){want=true;return;}showing=true;
-  try{do{want=false;const e=S.seq[S.pos],s=S.src;if(s.ff){const im=await ffFrame(s,Math.min(e.t,s.dur));if(S.src!==s)continue;if(!S.playing)paintFF(im);}else if(isVid()){await seekTo(vid,Math.min(e.t+.002,S.src.dur-.001));if(!S.playing)paint(vid);}else paint(S.src.frames[e.k].im);}while(want&&S.src);}catch(e){if(S.src&&S.src.ff&&!S.src.ff.dead)toast('Kare okunamadı: '+e.message,true);}finally{showing=false;}
+  if(!S.src)return;if(showing){want=true;if(S.src.ff)S.src.ff.cancel();return;}showing=true;
+  try{do{want=false;const e=S.seq[S.pos],s=S.src;
+    if(s.ff){try{await showFF(s,e);}catch(x){if(x.message!=='iptal'&&x.message!=='kapatıldı')throw x;}}
+    else if(isVid()){await seekTo(vid,Math.min(e.t+.002,S.src.dur-.001));if(!S.playing)paint(vid);}else paint(S.src.frames[e.k].im);}while(want&&S.src);
+  }catch(e){toast('Kare okunamadı: '+e.message,true);}finally{showing=false;}
+}
+let ffLast=0;
+async function showFF(s,e){
+  const t=Math.min(e.t,s.dur),m=pvMode(),put=im=>{if(!S.playing&&S.src===s)paint(im);},hit=FC.has(fcKey(t,m)),f=1/(s.fps||25),back=lastPos-S.pos;lastPos=S.pos;
+  if(!hit){
+    const k=keyT(s,t),from=ffLast<=t+f/2?Math.max(k,ffLast):k;
+    /* Uzaksa önce en yakın anahtar kare gösterilir, tam kare arkasından gelir */
+    if(t-from>12*f&&!(back>0&&back<=10)){const im=await ffFrame(s,k,m,'key');ffLast=k;const old=curIm;put(im);if(want){return;}if(old&&old!==im&&old.width&&![...FC.values()].includes(old)&&old.close)old.close();}
+    /* Geri adımlarken önceki kareler de tek geçişte alınır */
+    if(back>0&&back<=10&&s.keys&&s.keys.length&&t-k>2*f){const a=[];for(let i=Math.max(0,S.pos-24);i<S.pos;i++){const q=S.seq[i];if(q.t>=k-f&&q.t<t)a.push(ffFrame(s,q.t,m));}a.forEach(p=>p.catch(()=>{}));}
+  }
+  const im=await ffFrame(s,t,m);ffLast=t;put(im);
 }
 function playhead(){const s=S.src,e=S.seq[S.pos];if(!e)return;const f=isVid()?e.t/s.dur:(e.k+.5)/s.frames.length;$('ph').style.left=clamp(f*100,0,100)+'%';
   $('tNow').innerHTML=`<b>${fmtT(e.at)}</b> / ${fmtT(total(S.seq))}`;$('tFr').textContent=`Kare ${S.pos+1} / ${S.seq.length}`;
@@ -293,10 +323,13 @@ const linear=()=>isVid()&&!S.doc.edits&&S.doc.mode==='normal'&&S.doc.speed>=.062
 async function startPlay(){
   if(!S.src||S.seq.length<2)return;S.playing=true;$('play').innerHTML=ic('pause');$('play').title='Duraklat (Boşluk)';const tok=++ptok;
   if(linear()&&S.src.ff){
-    const s=S.src,Q=new Map(),ask=i=>{if(!Q.has(i)){const p=ffFrame(s,S.seq[i].t);p.catch(()=>{});Q.set(i,p);}return Q.get(i);};let due=performance.now();if(S.pos>=S.seq.length-1)S.pos=0;
-    const f=async()=>{if(tok!==ptok)return;const p=S.pos,N=S.seq.length;for(let k=0;k<4;k++)ask((p+k)%N);let im=null;try{im=await ask(p);}catch(e){if(tok===ptok)stopPlay();return;}Q.delete(p);
-      if(tok!==ptok){if(im.close)im.close();for(const q of Q.values())q.then(b=>b.close&&b.close(),()=>{});return;}
-      paintFF(im);due+=S.seq[p].d;const n=performance.now();if(n-due>250)due=n;ptm=setTimeout(()=>{if(tok!==ptok)return;S.pos=(p+1)%S.seq.length;f();},Math.max(0,due-n));};f();
+    /* Saat esaslı oynatma: çözücü yetişemezse yavaşlamak yerine kare atlanır */
+    const s=S.src,m=pvMode(),Q=new Map(),ask=i=>{if(!Q.has(i)){const p=ffFrame(s,S.seq[i].t,m);p.catch(()=>{});Q.set(i,p);}return Q.get(i);};s.ff.cancel();
+    if(S.pos>=S.seq.length-1)S.pos=0;let due=0,step=1,ok=0;
+    const f=async()=>{if(tok!==ptok)return;const p=S.pos,N=S.seq.length;for(let k=0;k<6;k++)if(p+k*step<N)ask(p+k*step);let im;try{im=await ask(p);}catch(e){if(tok===ptok){stopPlay();show();}return;}
+      Q.delete(p);if(tok!==ptok)return;ffLast=S.seq[p].t;lastPos=p;paint(im);const n=performance.now(),d=S.seq[p].d;if(!due||n-due>700)due=n;const late=n-due;
+      if(late>d*1.5&&step<8){step++;ok=0;}else if(late<d*.3&&step>1&&++ok>45){step--;ok=0;}
+      due+=d*step;ptm=setTimeout(()=>{if(tok!==ptok)return;if(p+step>=S.seq.length){S.pos=0;due=0;Q.clear();}else S.pos=p+step;f();},Math.max(0,due-n));};f();
   }else if(linear()){
     if(S.pos>=S.seq.length-1)S.pos=0;await seekTo(vid,S.seq[S.pos].t+.002);if(tok!==ptok)return;vid.playbackRate=S.doc.speed;vid.play().catch(()=>{});let last=-1;
     const f=()=>{if(tok!==ptok)return;const d=S.doc,t=vid.currentTime;if((t>=d.b-.005||vid.ended)&&!vid.seeking){vid.currentTime=d.a+.002;vid.play().catch(()=>{});}
@@ -306,8 +339,8 @@ async function startPlay(){
     let due=performance.now();const f=()=>{if(tok!==ptok)return;const e=S.seq[S.pos],im=isVid()?S.proxy.get(e.k):S.src.frames[e.k].im;if(im)paint(im);due+=e.d;const n=performance.now();if(n-due>300)due=n;ptm=setTimeout(()=>{if(tok!==ptok)return;S.pos=(S.pos+1)%S.seq.length;f();},Math.max(0,due-n));};f();
   }
 }
-function stopPlay(){if(!S.playing&&vid.paused)return;S.playing=false;ptok++;cancelAnimationFrame(raf);clearTimeout(ptm);vid.pause();$('play').innerHTML=ic('play');$('play').title='Oynat (Boşluk)';}
-function restartPlay(){clearTimeout(restartPlay.t);ptok++;vid.pause();clearTimeout(ptm);restartPlay.t=setTimeout(()=>S.playing&&startPlay(),160);if(curIm&&!isVid())paint(S.src.frames[S.seq[S.pos].k].im);else if(curIm===vid||curIm&&curIm===S.ffIm)paint(curIm);}
+function stopPlay(){if(!S.playing&&vid.paused)return;S.playing=false;ptok++;cancelAnimationFrame(raf);clearTimeout(ptm);vid.pause();$('play').innerHTML=ic('play');$('play').title='Oynat (Boşluk)';if(S.src&&S.src.ff)S.src.ff.cancel();}
+function restartPlay(){clearTimeout(restartPlay.t);ptok++;vid.pause();clearTimeout(ptm);restartPlay.t=setTimeout(()=>S.playing&&startPlay(),160);if(curIm&&!isVid())paint(S.src.frames[S.seq[S.pos].k].im);else if(curIm===vid||curIm&&S.src.ff)paint(curIm);}
 function togglePlay(){if(S.view==='out')setView('edit');S.playing?(stopPlay(),show()):startPlay();}
 function go(p){if(!S.src)return;stopPlay();if(S.view==='out')setView('edit');S.pos=clamp(p,0,S.seq.length-1);show();}
 
@@ -318,7 +351,7 @@ async function needProxy(){
   const key=baseKey({...S.doc});if(S.proxy&&S.proxy.key===key)return;if(pxJob&&pxJob.key===key)return pxJob;
   dropProxy();const src=S.src,list=baseSeq(S.doc),f=Math.min(1,480/Math.max(src.w,src.h),Math.sqrt(2.5e8/(4*list.length*src.w*src.h))),w=Math.max(8,Math.round(src.w*f)),h=Math.max(8,Math.round(src.h*f)),m=new Map();m.key=key;
   const my=(async()=>{const dead=()=>S.src!==src||pxJob!==my;await tick();
-    try{await iterate(list,async(im,j)=>{const[c,x]=mk(w,h);x.drawImage(im,0,0,w,h);m.set(list[j].k,await createImageBitmap(c));if(j%5===0)busy(`Kare önizlemeleri hazırlanıyor ${j}/${list.length}`,j/list.length);},dead);}
+    try{await iterate(list,async(im,j)=>{const[c,x]=mk(w,h);x.drawImage(im,0,0,w,h);m.set(list[j].k,await createImageBitmap(c));if(j%5===0)busy(`Kare önizlemeleri hazırlanıyor ${j}/${list.length}`,j/list.length);},dead,{mode:2});}
     catch(e){if(!dead())toast('Önizleme hazırlanamadı: '+e.message,true);}
     if(dead()){m.forEach(b=>b.close());return;}S.proxy=m;pxJob=null;busy(null);})();
   my.key=key;pxJob=my;return my;
@@ -328,7 +361,14 @@ async function needProxy(){
 async function strip(){
   const c=$('sc'),r=$('strip').getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1),s=S.src;if(!s)return;c.width=r.width*dpr;c.height=r.height*dpr;const x=c.getContext('2d'),tw=Math.max(24*dpr,c.height*s.w/s.h),n=Math.max(1,Math.min(24,Math.ceil(c.width/tw))),W=c.width/n;
   const list=Array.from({length:n},(_,i)=>isVid()?{t:s.dur*(i+.5)/n*.999}:{k:Math.min(s.frames.length-1,Math.floor((i+.5)/n*s.frames.length))});
-  const my=strip.t={};try{await iterate(list,(im,j)=>{const k=Math.max(W/s.w,c.height/s.h),w=s.w*k,h=s.h*k;x.save();x.beginPath();x.rect(j*W,0,W,c.height);x.clip();x.drawImage(im,j*W+(W-w)/2,(c.height-h)/2,w,h);x.restore();},()=>strip.t!==my||S.src!==s);}catch(e){console.warn(e);}
+  const my=strip.t={},dead=()=>strip.t!==my||S.src!==s,put=(im,j)=>{const k=Math.max(W/s.w,c.height/s.h),w=s.w*k,h=s.h*k;x.save();x.beginPath();x.rect(j*W,0,W,c.height);x.clip();x.drawImage(im,j*W+(W-w)/2,(c.height-h)/2,w,h);x.restore();};
+  try{
+    const putT=(im,j)=>{put(im,j);if(isVid())addTh(s,list[j].t,im);};if(!s.ff&&!s.ff2)return await iterate(list,putT,dead);
+    /* Önce anahtar kareler (anında), sonra gerekiyorsa boşta tam kareler */
+    const up=upright(s),K=list.map(e=>keyT(s,e.t));let im=null,last=null;for(let j=0;j<n;j++){if(dead())break;if(K[j]!==last){if(im)im.close();im=s.ff2?await s.ff2.key(K[j],2):await s.ff.key(K[j],2);last=K[j];}const q=up(im);put(q,j);addTh(s,K[j],q);}if(im)im.close();
+    const f=s.fps||25;if(dead()||list.every((e,j)=>e.t-K[j]<3/f)||s.dur*f>3000)return;
+    strip.busy=true;const quiet=()=>dead()||!!S.exp||S.playing||!!pxJob;await new Promise(r=>setTimeout(r,1500));while(!dead()&&(S.exp||S.playing||pxJob||estRun||S.est==null))await new Promise(r=>setTimeout(r,400));if(!dead())await iterate(list,putT,quiet);
+  }catch(e){if(!dead())console.warn(e);}finally{if(!dead())strip.busy=false;}
 }
 const span=()=>isVid()?S.src.dur:S.src.frames.length;
 function trimUI(){const d=S.doc,n=span(),a=d.a/n*100,b=d.b/n*100;$('tA').style.left=a+'%';$('tB').style.left=b+'%';$('d1').style.cssText=`left:0;width:${a}%`;$('d2').style.cssText=`left:${b}%;right:0`;$('trr').style.cssText=`left:${a}%;width:${b-a}%`;
@@ -481,12 +521,25 @@ function makeSink(W,H,o){return new({gif:GifSink,webp:WebpSink,mp4:Mp4Sink,avi:A
 /* Bir işin karelerini render edip havuza verir */
 async function run(list,d,k,o,sink,stop,prog,fulls){
   const g=geom(d,k);if(FL(o.fmt)){g.W&=~1;g.H&=~1;}const[c,x]=mk(g.W,g.H,true),[c2,x2]=o.flat||o.imgf==='jpg'&&o.fmt==='png'?mk(g.W,g.H):[];
-  await iterate(list.map(e=>e.e),async(im,j)=>{const it=list[j];render(x,im,d,g,it.info);let cc=c;if(c2){x2.fillStyle='#fff';x2.fillRect(0,0,g.W,g.H);x2.drawImage(c,0,0);cc=c2;}
-    await sink.add(sink.noPixels?null:x.getImageData(0,0,g.W,g.H),it.e.d,fulls&&fulls(j),cc);if(prog)await prog(j);},stop);
+  const s=S.src,same=!s.rot&&!c2&&!sink.noPixels&&o.fmt!=='mp4'&&g.w===s.w&&g.h===s.h&&g.W===g.w&&g.H===g.h&&g.cw===s.w&&g.ch===s.h&&!d.rot&&!d.fh&&!d.fv&&fxStr(d.fx,g.w)==='none'&&!d.layers.some(l=>!l.hide);
+  const opt={mode:g.w/g.cw<=.5&&g.h/g.ch<=.5?2:0,raw:same};
+  await iterate(list.map(e=>e.e),async(im,j)=>{const it=list[j];
+    if(im.buf){await sink.add(new ImageData(new Uint8ClampedArray(im.buf),im.w,im.h),it.e.d,fulls&&fulls(j),null);if(prog)await prog(j);return;}
+    render(x,im,d,g,it.info);let cc=c;if(c2){x2.fillStyle='#fff';x2.fillRect(0,0,g.W,g.H);x2.drawImage(c,0,0);cc=c2;}
+    await sink.add(sink.noPixels?null:x.getImageData(0,0,g.W,g.H),it.e.d,fulls&&fulls(j),cc);if(prog)await prog(j);},stop,opt);
 }
-async function sampleColors(items,d,k,o,stop){
-  const g=geom(d,k),[c,x]=mk(g.W,g.H,true),n=Math.min(items.length,16),pick=Array.from({length:n},(_,i)=>items[Math.floor((i+.5)*items.length/n)]).sort((a,b)=>a.e.t-b.e.t),per=Math.floor(160000/n),out=new Uint32Array(n*(per+2));let m=0;
-  await iterate(pick.map(e=>e.e),(im,j)=>{render(x,im,d,g,pick[j].info);const p=x.getImageData(0,0,g.W,g.H).data,N=g.W*g.H,st=Math.max(1,Math.floor(N/per))|1;for(let i=0;i<N&&m<out.length;i+=st){const q=i*4;if(p[q+3]<128)continue;out[m++]=p[q]<<16|p[q+1]<<8|p[q+2];}},stop);
+/* Renk örnekleri. Palet tüm aralığı temsil etmeli; şerit için çözülmüş kareler yeterince yayılmışsa video yeniden çözülmez. */
+function addTh(s,t,im){if(S.src!==s)return;s.th=s.th||new Map();const k=Math.round(t*1000);if(s.th.has(k))return;const f=Math.min(1,480/Math.max(s.w,s.h)),[c,x]=mk(Math.round(s.w*f),Math.round(s.h*f));x.imageSmoothingEnabled=false;x.drawImage(im,0,0,c.width,c.height);s.th.set(k,{t,im:c});}
+async function sampleColors(items,d,k,o,stop,near){
+  const s=S.src,g0=geom(d,k),n=Math.min(items.length,16);let pick=null,g=g0;
+  if(isVid()&&s.th&&items.length>32){let a=1e9,b=-1;for(const e of items){a=Math.min(a,e.e.t);b=Math.max(b,e.e.t);}
+    const c=[...s.th.values()].filter(e=>e.t>=a-.01&&e.t<=b+.01).sort((x,y)=>x.t-y.t);let gap=0;for(let i=1;i<c.length;i++)gap=Math.max(gap,c[i].t-c[i-1].t);
+    if(c.length>=6&&Math.max(gap,c[0].t-a,b-c[c.length-1].t)<=(b-a)/4){g=geom(d,k*Math.min(1,480/Math.max(g0.W,g0.H)));pick=c.map(e=>({im:e.im,info:items.reduce((p,q)=>Math.abs(q.e.t-e.t)<Math.abs(p.e.t-e.t)?q:p).info}));}}
+  const [c,x]=mk(g.W,g.H,true),m0=pick?pick.length:n,per=Math.floor(160000/m0),out=new Uint32Array(m0*(per+2));let m=0;
+  const take=(im,inf)=>{render(x,im,d,g,inf);const p=x.getImageData(0,0,g.W,g.H).data,N=g.W*g.H,st=Math.max(1,Math.floor(N/per))|1;for(let i=0;i<N&&m<out.length;i+=st){const q=i*4;if(p[q+3]<128)continue;out[m++]=p[q]<<16|p[q+1]<<8|p[q+2];}};
+  if(pick)for(const e of pick)take(e.im,e.info);
+  else{const L=Array.from({length:n},(_,i)=>{const q=Math.floor((i+.5)*items.length/n);return near?itemNear(items,q,.8):q;}).filter((v,i,a)=>a.indexOf(v)===i).map(i=>items[i]).sort((a,b)=>a.e.t-b.e.t);
+    await iterate(L.map(e=>e.e),(im,j)=>{if(isVid())addTh(s,L[j].e.t,im);take(im,L[j].info);},stop);}
   return m?out.slice(0,m):new Uint32Array([0]);
 }
 const itemsOf=s=>s.map((e,i)=>({e,info:info(s,i)}));
@@ -501,24 +554,26 @@ function sourceItems(d){
 const normSeq=()=>S.doc.mode==='normal'?S.seq:buildSeq({...S.doc,mode:'normal'});
 function selItems(o){const s=normSeq(),ms=o.fmt==='png'?null:S.selMs;return[...S.fsel].filter(i=>i<s.length).sort((a,b)=>a-b).map(i=>({e:{...s[i],d:ms||s[i].d},info:info(s,i)}));}
 const exportItems=(d,o)=>o.sel?selItems(o):o.fmt==='png'&&o.allf&&isVid()?sourceItems(d):itemsOf(S.seq);
-async function estimate(items,d,k,o,stop){
+async function estimate(items,d,k,o,stop,exact){
   const g=geom(d,k),n=items.length;if(o.fmt==='mp4')return Mp4Sink.bitrate(g.W,g.H,o.fps,o.mp4q)/8*n/o.fps*.8;
-  const P=Math.min(n-1,n>400?6:4),list=[],full=new Set();
-  if(n<3)list.push(...items);else for(let i=0;i<P;i++){const p=Math.min(n-2,Math.floor((i+.5)*(n-1)/P));full.add(list.length);list.push(items[p],items[p+1]);}
-  const sink=makeSink(g.W,g.H,o);if(o.fmt==='gif')await sink.init(o.palette==='global'?await sampleColors(items,d,k,o,stop):null);else await sink.init();if(stop())return 0;
+  estimate.rough=false;const P=Math.min(n-1,n>400?6:4),list=[],full=new Set();
+  if(n<3)list.push(...items);else for(let i=0;i<P;i++){const q0=Math.floor((i+.5)*(n-1)/P),p=Math.min(n-2,exact?q0:itemNear(items,q0,.35+i*.05));if(p<q0-3)estimate.rough=true;full.add(list.length);list.push(items[p],items[p+1]);}
+  const sink=makeSink(g.W,g.H,o);if(o.fmt==='gif')await sink.init(o.palette==='global'?await sampleColors(items,d,k,o,stop,!exact):null);else await sink.init();if(stop())return 0;
   if(sink.recs){const sz=[];const add=sink.add.bind(sink);sink.add=async(im,dl,f,c)=>{const b=sink.recs.length;await add(im,dl,f,c);sz.push(sink.recs.length>b?sink.recs.length-1:-1);};
     await run(list,d,k,o,sink,stop,null,j=>full.has(j));if(stop())return 0;await sink.settle();const S1=sz.map(i=>i<0?0:sink.recs[i].data.length+22);if(n<3||o.alpha||!o.diff&&o.fmt==='gif')return 900+S1.reduce((a,b)=>a+b,0)/S1.length*n;
     let F=0,D=0;S1.forEach((v,j)=>full.has(j)?F+=v:D+=v);return 900+F/P+D/P*(n-1);}
   await run(list,d,k,o,sink,stop);if(stop())return 0;await sink.settle();return sink.bytes/list.length*n;
 }
 let estTok=0,estRun=null;
-function queueEst(){clearTimeout(queueEst.t);estTok++;if(!S.src||S.exp)return;$('estB').textContent='Hesaplanıyor…';$('estH').textContent='';queueEst.t=setTimeout(doEst,700);}
-async function doEst(){
-  if(S.playing||pxJob||estRun){queueEst.t=setTimeout(doEst,500);return;}
-  const tok=estTok,stop=()=>tok!==estTok||!!S.exp;if(!S.src)return;
-  estRun=(async()=>{try{const d=S.doc,o=opts(d),items=exportItems(d,o),b=await estimate(items,d,1,o,stop);if(stop())return;S.est=b;$('estB').textContent='≈ '+fmtB(b);const g=geom(d);$('estH').textContent=`${g.W}×${g.H} · ${items.length} kare`+(X.target&&/gif|webp/.test(X.fmt)&&b>X.target*1048576?` · hedef ${X.target} MB'a küçültülecek`:'');}
-    catch(e){if(!stop()){console.warn(e);$('estB').textContent='Hesaplanamadı';$('estH').textContent=e.message||'';}}})();
-  await estRun;estRun=null;
+function queueEst(){clearTimeout(queueEst.t);estTok++;S.est=null;if(!S.src||S.exp)return;$('estB').textContent='Hesaplanıyor…';$('estH').textContent='';queueEst.t=setTimeout(doEst,500);}
+async function doEst(fine){
+  fine=fine===true;if(S.playing||pxJob||estRun||showing||fine&&strip.busy){queueEst.t=setTimeout(()=>doEst(fine),500);return;}
+  const tok=estTok,stop=()=>tok!==estTok||!!S.exp||fine&&(S.playing||showing);if(!S.src)return;let again=false;
+  estRun=(async()=>{try{const d=S.doc,o=opts(d),items=exportItems(d,o),b=await estimate(items,d,1,o,stop,fine);if(stop()){again=fine&&tok===estTok&&!S.exp;return;}
+      S.est=b;$('estB').textContent='≈ '+fmtB(b);const g=geom(d);$('estH').textContent=`${g.W}×${g.H} · ${items.length} kare`+(X.target&&/gif|webp/.test(X.fmt)&&b>X.target*1048576?` · hedef ${X.target} MB'a küçültülecek`:'');
+      again=!fine&&estimate.rough&&items.length<=3000;}   /* ilk tahmin hızlı, boşta kesinleşir */
+    catch(e){if(!stop()){console.warn(e);if(!fine){$('estB').textContent='Hesaplanamadı';$('estH').textContent=e.message||'';}}}})();
+  await estRun;estRun=null;if(again)queueEst.t=setTimeout(()=>doEst(true),1200);
 }
 function cancelExport(){if(S.exp)S.exp.stop=true;}
 /* Kullanıcıya klasör sordurur, içinde yeni bir alt klasör açar. Var olan klasörün üstüne yazmaz. */
@@ -550,7 +605,7 @@ async function doExport(over){
   try{
     if(estRun)await estRun;
     const o=Object.assign(opts(d),over),items=exportItems(d,o),n=items.length;o.dir=dir;o.count=n;if(over.sel){o.nums=items.map(e=>e.info.i+1);o.count=Math.max(...o.nums);o.fps=n*1000/items.reduce((a,e)=>a+e.e.d,0);o.flat=FL(o.fmt);o.alpha=o.alpha&&!o.flat;}if(o.fmt==='png'&&n>65535&&!dir)throw new Error('ZIP en çok 65.535 kare alır. Klasöre kaydedin.');const tgt=/gif|webp/.test(o.fmt)&&o.target>0?o.target*1048576:0;let k=1,blob=null;
-    if(tgt){st('Hedef boyut için ayar aranıyor…');for(let i=0;i<4;i++){const e=await estimate(items,d,k,o,stop);if(stop())throw 0;if(e<=tgt*.95)break;if(i===0&&o.fmt==='gif')o.lossy=Math.max(o.lossy,35);k=Math.max(.12,k*Math.min(.95,Math.sqrt(tgt*.9/e)));}}
+    if(tgt){st('Hedef boyut için ayar aranıyor…');for(let i=0;i<4;i++){const e=await estimate(items,d,k,o,stop,true);if(stop())throw 0;if(e<=tgt*.95)break;if(i===0&&o.fmt==='gif')o.lossy=Math.max(o.lossy,35);k=Math.max(.12,k*Math.min(.95,Math.sqrt(tgt*.9/e)));}}
     for(let tryN=0;tryN<4;tryN++){
       const g=geom(d,k),sink=makeSink(FL(o.fmt)?g.W&~1:g.W,FL(o.fmt)?g.H&~1:g.H,o);if(dir)sinkF=sink;st(o.fmt==='gif'?'Renk paleti çıkarılıyor…':'Hazırlanıyor…');
       await sink.init(o.fmt==='gif'&&o.palette==='global'?await sampleColors(items,d,k,o,stop):undefined);if(stop())throw 0;
@@ -609,3 +664,4 @@ addEventListener('keyup',e=>{if(e.key===' '&&e.target.tagName==='BUTTON')e.preve
 let rz;new ResizeObserver(()=>{if(!S.src)return;if(curIm&&!$('stage').hidden)paint(curIm);clearTimeout(rz);rz=setTimeout(strip,300);}).observe($('view'));
 if(NATIVE)try{Neutralino.init();Neutralino.events.on('windowClose',()=>Neutralino.app.exit());}catch(e){}
 onX();hist();setTool('src');
+(window.requestIdleCallback||setTimeout)(()=>ffModule().catch(()=>{}));

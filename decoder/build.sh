@@ -13,5 +13,5 @@ F="-O3 -msimd128 -I$Z"
   --extra-cflags="$F" --extra-ldflags="-O3 -L$Z"
 emmake make -j$(nproc) libavcodec/libavcodec.a libavformat/libavformat.a libavutil/libavutil.a libswscale/libswscale.a > make.log 2>&1 || { tail -30 make.log; exit 1; }
 emcc $F -I. -I"$S" "$D/ffdec.c" -Llibavformat -Llibavcodec -Llibswscale -Llibavutil -lavformat -lavcodec -lswscale -lavutil "$Z/libz.a" -lm -o "$D/ffdec.js" \
-  -sMODULARIZE=1 -sEXPORT_NAME=FFDec -sENVIRONMENT=worker -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=2147483648 -sTOTAL_STACK=2097152 -sFILESYSTEM=0 -sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString,HEAPU8 -sASSERTIONS=0 -sINVOKE_RUN=0
+  -sMODULARIZE=1 -sEXPORT_NAME=FFDec -sENVIRONMENT=worker -sALLOW_MEMORY_GROWTH=1 -sEXPORTED_FUNCTIONS=_malloc,_free -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=2147483648 -sTOTAL_STACK=2097152 -sFILESYSTEM=0 -sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString,HEAPU8 -sASSERTIONS=0 -sINVOKE_RUN=0
 gzip -9 -c "$D/ffdec.wasm" > "$D/ffdec.wasm.gz"; ls -l "$D"

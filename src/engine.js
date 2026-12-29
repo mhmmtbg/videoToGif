@@ -2,14 +2,15 @@
 const Core=gifCore();
 const Pool=(()=>{
   let ws=null;const jobs=new Map();let id=0;const waiting=[];
-  const src='('+function(make){const C=make();onmessage=e=>{const m=e.data;try{
+  const src='('+function(make,fastOf){const C=make();onmessage=e=>{const m=e.data;try{
+      if(m.op==='wasm'){C.setFast(fastOf(new WebAssembly.Instance(m.mod)));return;}
       if(m.op==='pal'){C.setPalette(m.p);return;}
       if(m.op==='build'){const r=C.buildPalette(m.smp,m.K,m.refine);postMessage({id:m.id,r});return;}
       const r=C.encodeRegion(m);postMessage({id:m.id,r},[r.data.buffer]);
-    }catch(err){postMessage({id:m.id,err:String(err&&err.message||err)});}};}.toString()+')('+gifCore.toString()+')';
+    }catch(err){postMessage({id:m.id,err:String(err&&err.message||err)});}};}.toString()+')('+gifCore.toString()+','+gifFast.toString()+')';
   function start(){
     if(ws)return;ws=[];
-    const n=Math.max(1,Math.min(8,(navigator.hardwareConcurrency||4)-1));
+    const n=Math.max(1,Math.min(12,(navigator.hardwareConcurrency||4)-1));
     try{const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
       for(let i=0;i<n;i++){const w=new Worker(url);w.load=0;
         w.onmessage=e=>{const j=jobs.get(e.data.id);if(!j)return;jobs.delete(e.data.id);w.load--;const f=waiting.shift();if(f)f();
@@ -18,7 +19,10 @@ const Pool=(()=>{
         ws.push(w);}
     }catch(e){ws=[];}
   }
+  let mod=null,pal=null;
+  const ready=(async()=>{try{mod=await WebAssembly.compile(Uint8Array.from(atob(document.getElementById('gifwasm').textContent.trim()),c=>c.charCodeAt(0)));start();ws.forEach(w=>w.postMessage({op:'wasm',mod}));}catch(e){console.warn('gifenc:',e);}})();
   return{
+    ready,async differ(){await ready;return mod?gifFast(await WebAssembly.instantiate(mod)):null;},
     get size(){start();return Math.max(1,ws.length);},
     palette(p){start();Core.setPalette(p);ws.forEach(w=>w.postMessage({op:'pal',p}));},
     run(m,tr){start();
@@ -53,7 +57,7 @@ function toCentis(ds){let acc=0,used=0;return ds.map(d=>{acc+=d/10;const c=Math.
 /* ===== GIF yazıcı ===== */
 class GifSink{
   constructor(W,H,o){Object.assign(this,{W,H,o,recs:[],n:0,ref:null,bytes:0});}
-  async init(samples){ /* samples: Uint32Array (0xRRGGBB) */
+  async init(samples){this.fast=this.o.diff&&!this.o.alpha?await Pool.differ():null;if(this.fast)this.fast.reset(this.W,this.H); /* samples: Uint32Array (0xRRGGBB) */
     const o=this.o;this.needT=o.alpha||(o.diff&&!o.alpha);this.K=Math.max(2,o.colors-(this.needT?1:0));this.local=o.palette==='local';
     this.lossy=o.lossy>0?9*Math.pow(o.lossy*0.45,2):0;
     if(!this.local){const r=await Pool.run({op:'build',smp:samples,K:this.K,refine:o.dither==='hq'});
@@ -61,15 +65,16 @@ class GifSink{
   }
   async add(img,delay,full){
     const{W,H,o}=this,d=img.data;let box={x:0,y:0,w:W,h:H};
-    if(o.diff&&!o.alpha){
+    if(this.fast){box=this.fast.diff(d,o.tol,true,full);if(!box){this.recs[this.recs.length-1].delay+=delay;this.n++;return;}}
+    else if(o.diff&&!o.alpha){
       if(!this.ref||full){this.ref=new Uint8ClampedArray(d);}
       else{box=diffBox(d,this.ref,W,H,o.tol,true);if(!box){this.recs[this.recs.length-1].delay+=delay;this.n++;return;}}
     }
     const rec={box,delay};this.recs.push(rec);this.n++;
-    const buf=box.w===W&&box.h===H?d.buffer:cutBox(d,W,box);
+    const buf=box.buf||(box.w===W&&box.h===H?d.buffer:cutBox(d,W,box));box.buf=null;
     await Pool.slot();
     if(this.err)throw this.err;
-    rec.job=Pool.run({buf,w:box.w,h:box.h,local:this.local,K:this.K,mode:o.dither,needT:this.needT,bits:this.bits,lossy:this.lossy},[buf])
+    rec.job=Pool.run({buf,w:box.w,h:box.h,local:this.local,K:this.K,mode:o.dither,needT:this.needT,bits:this.bits,lossy:this.lossy,ox:box.x,oy:box.y},[buf])
       .then(r=>{rec.data=r.data;rec.tr=r.tr;this.bytes+=r.data.length+18;},e=>{this.err=e;});
   }
   async settle(){await Promise.all(this.recs.map(r=>r.job));if(this.err)throw this.err;}
@@ -94,12 +99,12 @@ const le=(v,n)=>{const o=new Uint8Array(n);for(let i=0;i<n;i++){o[i]=v&255;v=Mat
 const toBlob=(c,t,q)=>new Promise((r,j)=>c.toBlob(b=>b?r(b):j(new Error('Görüntü kodlanamadı.')),t,q));
 class WebpSink{
   constructor(W,H,o){Object.assign(this,{W,H,o,recs:[],bytes:0});}
-  async init(){}
+  async init(){this.fast=this.o.alpha?null:await Pool.differ();if(this.fast)this.fast.reset(this.W,this.H);}
   async add(img,delay,full){
     const{W,H,o}=this;let b={x:0,y:0,w:W,h:H};
     if(!o.alpha){
-      if(!this.ref||full)this.ref=new Uint8ClampedArray(img.data);
-      else{const x=diffBox(img.data,this.ref,W,H,o.tol,false);if(!x){this.recs[this.recs.length-1].delay+=delay;return;}
+      if(!this.fast&&(!this.ref||full))this.ref=new Uint8ClampedArray(img.data);
+      else{const x=this.fast?this.fast.diff(img.data,o.tol,false,full):diffBox(img.data,this.ref,W,H,o.tol,false);if(!x){this.recs[this.recs.length-1].delay+=delay;return;}
         const X=x.x&~1,Y=x.y&~1;b={x:X,y:Y,w:x.x+x.w-X,h:x.y+x.h-Y};}
     }
     const c=document.createElement('canvas');c.width=b.w;c.height=b.h;c.getContext('2d').putImageData(img,-b.x,-b.y);
@@ -223,16 +228,23 @@ const ffWorker=function(){
   const read=(pos,p,n)=>{if(!C||pos<c0||pos>=c0+C.length){c0=pos;C=new Uint8Array(rd.readAsArrayBuffer(file.slice(pos,pos+Math.max(n,1048576))));}
     const s=C.subarray(pos-c0,pos-c0+n);M.HEAPU8.set(s,p);return s.length;};
   const str=p=>M.UTF8ToString(p);
+  const cancelled=new Set(),mc=new MessageChannel();let ping=null;mc.port1.onmessage=()=>{const p=ping;ping=null;p&&p();};const breathe=()=>new Promise(r=>{ping=r;mc.port2.postMessage(0);});
+  /* mode 0: tam kalite, 2: büyük videoda yarı boy (önizleme, küçültülmüş çıktı). raw: ham RGBA */
+  const out=m=>{const p=M._ff_rgba(m.mode|0);if(!p)throw new Error('renk biçimi desteklenmiyor');const w=M._ff_ow(),h=M._ff_oh(),b=M.HEAPU8.slice(p,p+w*h*4).buffer;
+    return m.raw?{buf:b,w,h}:createImageBitmap(new ImageData(new Uint8ClampedArray(b),w,h));};
   const ops={
     async open(m){file=m.file;M=await FFDec({readAt:read,instantiateWasm:(i,cb)=>{WebAssembly.instantiate(m.mod,i).then(x=>cb(x,m.mod));return{};}});
       const r=M._ff_open(file.size);if(r<0)throw new Error(str(M._ff_err()));
       let dur=M._ff_dur(),fps=M._ff_fps();if(!(dur>0)&&!m.still)dur=M._ff_scan();const[fmt,codec]=str(M._ff_desc()).split('|');
-      M._ff_align();if(!M._ff_at(0))throw new Error('codec:'+codec);return{w:M._ff_w(),h:M._ff_h(),fps,dur,rot:M._ff_rot(),fmt,codec};},
-    async at(m){if(!M._ff_at(m.t))throw new Error('kare okunamadı');const p=M._ff_rgba(m.fast?1:0);if(!p)throw new Error('renk biçimi desteklenmiyor');
-      const w=M._ff_w(),h=M._ff_h();return createImageBitmap(new ImageData(new Uint8ClampedArray(M.HEAPU8.slice(p,p+w*h*4).buffer),w,h));}
+      M._ff_align();if(!M._ff_at(0,1e6))throw new Error('codec:'+codec);
+      const n=M._ff_nkeys();let keys=[];if(n){const p=M._malloc(n*8);M._ff_keys(p);keys=Array.from(new Float64Array(M.HEAPU8.buffer,p,n));M._free(p);}
+      return{w:M._ff_w(),h:M._ff_h(),fps,dur,rot:M._ff_rot(),fmt,codec,keys};},
+    async at(m){let r;while((r=M._ff_at(m.t,6))===2){await breathe();if(cancelled.has(m.id))throw new Error('iptal');}if(!r)throw new Error('kare okunamadı');return out(m);},
+    async key(m){if(!M._ff_key(m.t))throw new Error('kare okunamadı');return out(m);}
   };
   let chain=Promise.resolve();
-  onmessage=e=>{const m=e.data;chain=chain.then(async()=>{try{const r=await ops[m.op](m);postMessage({id:m.id,r},r instanceof ImageBitmap?[r]:[]);}catch(x){postMessage({id:m.id,err:String(x&&x.message||x)});}});};
+  onmessage=e=>{const m=e.data;if(m.op==='cancel'){m.ids.forEach(i=>cancelled.add(i));return;}
+    chain=chain.then(async()=>{try{if(cancelled.has(m.id))throw new Error('iptal');const r=await ops[m.op](m);postMessage({id:m.id,r},r instanceof ImageBitmap?[r]:r.buf?[r.buf]:[]);}catch(x){postMessage({id:m.id,err:String(x&&x.message||x)});}cancelled.delete(m.id);});};
 };
 class FFDecoder{
   constructor(file){this.file=file;this.jobs=new Map();this.id=0;}
@@ -242,14 +254,39 @@ class FFDecoder{
     this.w.onerror=e=>die(e.message||'çözücü durdu');this.w.onmessage=e=>{const j=this.jobs.get(e.data.id);if(!j)return;this.jobs.delete(e.data.id);e.data.err?j.rej(new Error(e.data.err)):j.res(e.data.r);};
     try{return this.info=await this.call({op:'open',file:this.file,mod,still});}catch(e){this.close();throw e;}finally{URL.revokeObjectURL(url);}
   }
-  call(m){m.id=++this.id;return new Promise((res,rej)=>{if(this.dead)return rej(new Error('kapatıldı'));this.jobs.set(m.id,{res,rej});this.w.postMessage(m);});}
-  at(t,fast){return this.call({op:'at',t,fast});}
+  call(m){m.id=++this.id;return new Promise((res,rej)=>{if(this.dead)return rej(new Error('kapatıldı'));this.jobs.set(m.id,{res,rej,op:m.op});this.w.postMessage(m);});}
+  at(t,mode,raw){return this.call({op:'at',t,mode,raw});}
+  key(t,mode){return this.call({op:'key',t,mode});}
+  /* Bekleyen kare isteklerini bırakır (kullanıcı başka yere geçti) */
+  cancel(){const ids=[...this.jobs].filter(([,j])=>j.op!=='open').map(([i])=>i);if(ids.length)this.w.postMessage({op:'cancel',ids});}
   close(){this.dead=true;if(this.w)this.w.terminate();for(const j of this.jobs.values())j.rej(new Error('kapatıldı'));this.jobs.clear();}
-  /* Artan zamanları sırayla çözer; en çok 3 kare önden hazırlanır. */
-  async each(ts,cb,stop){
-    const q=[];let n=0;const fill=()=>{while(q.length<3&&n<ts.length){const p=this.at(ts[n++]);p.catch(()=>{});q.push(p);}};
-    try{for(let j=0;j<ts.length;j++){if(stop&&stop())return;fill();const im=await q.shift();fill();try{await cb(im,j);}finally{im.close();}}}
-    finally{for(const p of q)p.then(b=>b.close(),()=>{});}
+}
+/* Aynı dosyayı birden çok çekirdekte çözer: anahtar karelerden bölünen parçalar ayrı worker'lara gider, sonuç sırayla verilir. */
+class FFPool{
+  constructor(file,first){this.file=file;this.info=first.info;this.d=[Promise.resolve(first)];this.all=[first];this.max=clamp((navigator.hardwareConcurrency||4)>>1,1,5);}
+  dec(i){return this.d[i]||(this.d[i]=(async()=>{const d=new FFDecoder(this.file);this.all.push(d);if(this.dead)d.dead=true;await d.open();return d;})());}
+  async key(t,mode){return(await this.dec(0)).key(t,mode);}
+  close(){this.dead=true;this.all.forEach(d=>d.close());}
+  chunks(ts){
+    const K=this.info.keys,o=[];let a=0,kp=-1,ki=0;
+    for(let j=0;j<ts.length;j++){
+      let cut;if(K.length>1){while(ki+1<K.length&&K[ki+1]<=ts[j]+.002)ki++;cut=ki!==kp&&kp>=0&&j-a>=16;if(cut||kp<0||j===a)kp=ki;}else cut=j-a>=48;
+      if(cut){o.push([a,j]);a=j;kp=ki;}
+    }
+    o.push([a,ts.length]);return o;
+  }
+  async each(ts,cb,stop,{mode=0,raw=false}={}){
+    const ch=this.chunks(ts),K=Math.min(this.max,ch.length),{w,h}=this.info,half=mode===2&&w>=640?4:1,ahead=Math.max(3,Math.min(K*28,Math.floor(6e8/(w*h*4/half)))),n=ts.length;let done=0,end=false,wake=[];
+    const R=ts.map(()=>{const r={};r.p=new Promise((a,b)=>{r.res=a;r.rej=b;});r.p.catch(()=>{});return r;}),go=()=>{const x=wake;wake=[];x.forEach(f=>f());};
+    const lane=async k=>{let d=null;const live=[];
+      for(let c=k;c<ch.length;c+=K)for(let j=ch[c][0];j<ch[c][1];j++){
+        while(!end&&j-done>=ahead)await new Promise(r=>wake.push(r));if(end)return;
+        try{d=d||await this.dec(k);}catch(e){for(let q=j;q<n;q++)R[q].rej(e);return;}
+        const p=d.at(ts[j],mode,raw);p.then(R[j].res,R[j].rej);live.push(p.catch(()=>{}));if(live.length>=3)await live.shift();
+      }};
+    for(let k=0;k<K;k++)lane(k);
+    let j=0;try{for(;j<n;j++){if(stop&&stop())return;const im=await R[j].p;done=j+1;go();try{await cb(im,j);}finally{if(im.close)im.close();}}}
+    finally{end=true;go();for(let q=j;q<n;q++)R[q].p.then(b=>b.close&&b.close(),()=>{});}
   }
 }
 

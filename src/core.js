@@ -190,8 +190,9 @@ function parseGIF(u8){
 }
 
 /* Tek bölgeyi sıkıştır. rgba: alfa<128 olan pikseller saydam (değişmemiş) sayılır. */
-let shared=null;
-function setPalette(p){shared=p?{pal:p.pal,n:p.n,map:makeMapper(p.pal,p.n)}:null;}
+let shared=null,fast=null,loaded=null;
+function setFast(f){fast=f;}
+function setPalette(p){loaded=null;shared=p?{pal:p.pal,n:p.n,map:makeMapper(p.pal,p.n)}:null;}
 function encodeRegion(m){
   const d=new Uint8ClampedArray(m.buf),N=m.w*m.h,mask=new Uint8Array(N);
   for(let p=0,q=3;p<N;p++,q+=4)mask[p]=d[q]>=128?1:0;
@@ -202,6 +203,7 @@ function encodeRegion(m){
     if(!c)for(let p=0;p<N;p++)if(mask[p]){smp[c++]=(d[p*4]<<16)|(d[p*4+1]<<8)|d[p*4+2];break;}
     const r=buildPalette(smp.subarray(0,c),m.K,m.mode==='hq');P={pal:r.pal,n:r.n,map:makeMapper(r.pal,r.n)};
   }
+  if(fast){if(loaded!==P){fast.loadPal(P);loaded=P;}return fast.encode({...m,bits:m.local?bitsFor(P.n+(m.needT?1:0)):m.bits},P);}
   const idx=quantRegion(d,m.w,0,0,m.w,m.h,mask,P.pal,P.n,m.needT?P.n:0,m.mode,P.map);
   const bits=m.local?bitsFor(P.n+(m.needT?1:0)):m.bits,minc=Math.max(2,bits);
   const code=lzwEncode(idx,minc,P.pal,P.n,m.lossy);
@@ -213,5 +215,30 @@ function encodeRegion(m){
   out[bp++]=0;
   return{data:out,tr:m.needT?P.n:0};
 }
-return{lzwEncode,lzwDecode,buildPalette,bitsFor,parseGIF,setPalette,encodeRegion};
+return{setFast,lzwEncode,lzwDecode,buildPalette,bitsFor,parseGIF,setPalette,encodeRegion};
+}
+/* Aynı işlerin SIMD'li C sürümü (decoder/gifenc.c). Yüklenemezse gifCore'daki JavaScript kullanılır. */
+function gifFast(inst){
+  const E=inst.exports,mem=E.memory,B=E.base();
+  const need=n=>{const m=mem.buffer.byteLength;if(n>m)mem.grow(Math.ceil((n-m)/65536)+16);};
+  const loadPal=p=>{new Uint8Array(mem.buffer,E.palptr(),768).set(p.pal.subarray(0,p.n*3));E.setpal(p.n);};
+  let W=0,H=0,A=0,R=0,hasRef=false;
+  return{
+    loadPal,
+    encode(m,P){
+      const N=m.w*m.h,idx=B+N*4+64,out=idx+N+64;need(out+N*2+8192);const u=new Uint8Array(mem.buffer);u.set(new Uint8Array(m.buf),B);
+      const bits=m.bits,tr=m.needT?P.n:0;
+      E.quant(B,idx,m.w,m.h,m.mode==='bayer'?1:m.mode==='none'?0:2,Math.round(204/Math.cbrt(Math.max(2,P.n))*16),tr,m.ox|0,m.oy|0);
+      const n=E.lzw(idx,N,Math.max(2,bits),m.lossy|0,out),pl=m.local?3<<bits:0,o=new Uint8Array(1+pl+n);
+      o[0]=m.local?0x80|(bits-1):0;if(pl)o.set(P.pal.subarray(0,P.n*3),1);o.set(new Uint8Array(mem.buffer,out,n),1+pl);return{data:o,tr};
+    },
+    /* diffBox karşılığı; ref wasm belleğinde kalır */
+    reset(w,h){W=w;H=h;A=B;R=B+w*h*4+64;need(R+w*h*4+64);hasRef=false;},
+    diff(d,tol,clear,full){
+      const u=new Uint8Array(mem.buffer);if(!hasRef||full){u.set(d,R);hasRef=true;return{x:0,y:0,w:W,h:H,buf:null};}
+      u.set(d,A);if(!E.diff(A,R,W,H,tol,clear?1:0))return null;const[x,y,w,h]=new Int32Array(mem.buffer,E.boxptr(),4),r={x,y,w,h,buf:null};
+      if(clear){const o=new Uint32Array(w*h),s=new Uint32Array(mem.buffer,A,W*H);for(let j=0;j<h;j++)o.set(s.subarray((y+j)*W+x,(y+j)*W+x+w),j*w);r.buf=o.buffer;}
+      return r;
+    }
+  };
 }

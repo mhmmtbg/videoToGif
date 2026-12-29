@@ -52,4 +52,6 @@ cp dist/GifAtolyesi/GifAtolyesi-win_x64.exe ../releases/GifAtolyesi.exe
 
 `desktop/bin/neutralino-win_x64.exe` ikonu işlenmiş hâldedir. Yenilenirse ikon `desktop/tools/set_icon.js` ile yeniden eklenir (`npm i resedit`).
 
+GIF kodlayıcının hızlı döngüleri `decoder/gifenc.c` içindedir, `decoder/build-gifenc.sh` ile derlenir (clang + wasm-ld).
+
 Kod çözücüyü yeniden derlemek gerekirse: Emscripten, FFmpeg `n7.1.6` kaynağı ve emcc ile derlenmiş zlib ile `decoder/build.sh <ffmpeg> <zlib>`.
