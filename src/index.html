@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostn
   <section id="center">
     <div class="sbar"><div class="seg off" data-need><button id="vEdit" class="on">Düzenleme</button><button id="vOut" disabled>Çıktı</button></div><span class="m" id="meta"></span></div>
     <div id="view">
-      <div id="empty"><img src="%%ICON%%" alt=""><h2>Video veya GIF açın</h2><p>Dosyayı buraya sürükleyin. Dosyalarınız bu bilgisayardan çıkmaz.</p><div class="r"><button class="b p" id="eOpen" data-i="open">Dosya seç</button><button class="b" id="eRec" data-i="rec">Ekranı kaydet</button></div><p style="margin:16px 0 0;font-size:12px">MP4, MOV, WebM, GIF veya birden çok görsel</p></div>
+      <div id="empty"><img src="%%ICON%%" alt=""><h2>Video veya GIF açın</h2><p>Dosyayı buraya sürükleyin. Dosyalarınız bu bilgisayardan çıkmaz.</p><div class="r"><button class="b p" id="eOpen" data-i="open">Dosya seç</button><button class="b" id="eRec" data-i="rec">Ekranı kaydet</button></div><p style="margin:16px 0 0;font-size:12px">MP4, AVI, MOV, MKV, WMV, FLV, MPG, WebM, GIF ve diğerleri; ya da birden çok görsel</p></div>
       <div id="stage" class="chk" hidden><canvas id="cv"></canvas><div id="ovl"></div></div>
       <div id="outV" hidden style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"></div>
       <div id="busy" hidden role="status"><span id="busyT"></span><progress id="busyP" max="1" style="margin:6px 0 0"></progress></div>
@@ -40,8 +40,8 @@ if(location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostn
   <aside id="exp" class="off" data-need aria-label="Çıktı ayarları">
     <h2 class="t">Çıktı</h2>
     <div class="sec">
-      <div class="seg" data-x="fmt"><button data-v="gif">GIF</button><button data-v="webp">WebP</button><button data-v="mp4">MP4</button><button data-v="png">Kareler</button></div>
-      <p class="h" data-fmt="webp">Gerçek görüntülerde genellikle GIF'ten küçük ve daha temizdir. Tarayıcılarda açılır, Office'te açılmayabilir.</p><p class="h" data-fmt="mp4">En küçük dosya. Sesi içermez.</p><p class="h" data-fmt="png">Her kare ayrı bir resim dosyası olur (kare_0001, kare_0002…).</p>
+      <div class="seg" data-x="fmt"><button data-v="gif">GIF</button><button data-v="webp">WebP</button><button data-v="mp4">MP4</button><button data-v="avi">AVI</button><button data-v="png">Kareler</button></div>
+      <p class="h" data-fmt="webp">Gerçek görüntülerde genellikle GIF'ten küçük ve daha temizdir. Tarayıcılarda açılır, Office'te açılmayabilir.</p><p class="h" data-fmt="mp4">En küçük dosya. Sesi içermez.</p><p class="h" data-fmt="avi">Motion JPEG AVI. Eski yazılımlar ve analiz programları için uygundur, dosyası büyüktür. Sesi içermez.</p><p class="h" data-fmt="png">Her kare ayrı bir resim dosyası olur (kare_0001, kare_0002…).</p>
     </div>
     <div class="sec"><h3>Hazır ayarlar</h3><div class="r"><button class="b" data-act="preset" data-v="Dengeli">Dengeli</button><button class="b" data-act="preset" data-v="Küçük dosya">Küçük dosya</button><button class="b" data-act="preset" data-v="Yüksek kalite">Yüksek kalite</button><button class="b" data-act="preset" data-v="Sunum">Sunum</button><button class="b" data-act="preset" data-v="E-posta">E-posta (8 MB)</button></div></div>
     <div class="sec">
@@ -65,13 +65,13 @@ if(location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostn
       <div data-kind="video"><label class="ck"><input type="checkbox" data-x="allf">Videonun tüm kareleri</label><p class="h">Açıkken seçili aralıktaki her kare sırayla kaydedilir; kare hızı, hız, yön ve kare silme ayarları dikkate alınmaz. Kapalıyken GIF'e girecek kareler kaydedilir.</p></div>
     </div>
     <div class="sec" data-fmt="webp"><div class="f"><label for="xq">Kalite</label><input class="g" type="range" data-x="webpq" min="10" max="100" aria-label="Kalite"><input class="s" id="xq" type="number" data-x="webpq" min="10" max="100"></div></div>
-    <div class="sec" data-fmt="mp4"><div class="f"><span class="l">Kalite</span><div class="seg g" data-x="mp4q"><button data-v="low">Düşük</button><button data-v="mid">Orta</button><button data-v="high">Yüksek</button></div></div></div>
+    <div class="sec" data-fmt="mp4 avi"><div class="f"><span class="l">Kalite</span><div class="seg g" data-x="mp4q"><button data-v="low">Düşük</button><button data-v="mid">Orta</button><button data-v="high">Yüksek</button></div></div></div>
     <div class="sec" data-fmt="gif webp"><div class="f" style="margin:0"><label for="xl">Döngü</label><input class="g" id="xl" type="number" data-x="loop" min="0" max="1000"><span class="h" style="margin:0">0 = sonsuz</span></div></div>
     <div class="foot">
       <div class="est"><span class="h">Tahmini dosya boyutu</span><b id="estB">–</b><span class="h" id="estH"></span></div>
       <div id="prog" hidden><progress id="pgB" max="1"></progress><span class="h" id="pgT" role="status"></span></div>
       <button class="b p w" id="expB" style="margin-top:10px" title="Ctrl+E"><span id="expL">GIF oluştur</span></button>
-      <button class="b w" id="frB" data-i="open" data-fmt="gif webp mp4" style="margin-top:6px">Tüm kareleri klasöre kaydet</button>
+      <button class="b w" id="frB" data-i="open" data-fmt="gif webp mp4 avi" style="margin-top:6px">Tüm kareleri klasöre kaydet</button>
       <div id="resD" class="est" hidden style="margin-top:12px"><b id="dirB" style="font-size:16px"></b><span class="h" id="dirH" style="overflow-wrap:anywhere"></span><button class="b w" id="dirO" data-i="open" style="margin-top:8px">Klasörü aç</button></div>
       <div id="res" class="est" hidden style="margin-top:12px"><span class="h">Oluşturuldu</span><b id="resB"></b><span class="h" id="resH"></span><button class="b w" id="save" data-i="save" style="margin-top:8px" title="Ctrl+S">Kaydet</button></div>
     </div>
@@ -79,7 +79,9 @@ if(location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostn
 </main>
 <footer id="tl" class="off" data-need><div id="strip"><canvas id="sc"></canvas><i class="dim" id="d1"></i><i class="dim" id="d2"></i><i class="tr" id="trr"></i><i class="th" id="tA" title="Başlangıç"></i><i class="th" id="tB" title="Bitiş"></i><i class="ph" id="ph"></i></div><div class="tlf"><span id="tl0"></span><span id="tlm"></span><span id="tl1"></span></div></footer>
 <div id="toast" hidden role="status"></div>
-<dialog id="dlg"><h2>Kısayollar</h2><dl class="kv" style="gap:8px 12px"><dt><kbd>Boşluk</kbd></dt><dd>Oynat / duraklat</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Kare kare ilerle (Shift: 10 kare)</dd><dt><kbd>I</kbd> <kbd>O</kbd></dt><dd>Başlangıç / bitiş noktası</dd><dt><kbd>Ctrl</kbd> <kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>Geri al / yinele</dd><dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Çıktıyı oluştur</dd><dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Çıktıyı kaydet</dd><dt><kbd>Ctrl</kbd> <kbd>V</kbd></dt><dd>Panodaki resmi katman ekle</dd><dt><kbd>Delete</kbd></dt><dd>Seçili katmanı veya kareleri sil</dd></dl><button class="b w" id="dlgX" style="margin-top:16px">Kapat</button></dialog>
+<dialog id="dlg"><h2>Kısayollar</h2><dl class="kv" style="gap:8px 12px"><dt><kbd>Boşluk</kbd></dt><dd>Oynat / duraklat</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Kare kare ilerle (Shift: 10 kare)</dd><dt><kbd>I</kbd> <kbd>O</kbd></dt><dd>Başlangıç / bitiş noktası</dd><dt><kbd>Ctrl</kbd> <kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>Geri al / yinele</dd><dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Çıktıyı oluştur</dd><dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Çıktıyı kaydet</dd><dt><kbd>Ctrl</kbd> <kbd>V</kbd></dt><dd>Panodaki resmi katman ekle</dd><dt><kbd>Delete</kbd></dt><dd>Seçili katmanı veya kareleri sil</dd></dl><p class="h" style="margin-top:14px">Yaygın olmayan biçimler FFmpeg 7.1 kod çözücüleriyle okunur (LGPL 2.1).</p><button class="b w" id="dlgX" style="margin-top:16px">Kapat</button></dialog>
+<script type="text/plain" id="ffglue">%%FFJS%%</script>
+<script type="text/plain" id="ffwasm">%%FFWASM%%</script>
 <script>
 'use strict';
 %%JS%%
