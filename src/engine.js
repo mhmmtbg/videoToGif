@@ -29,7 +29,7 @@ const Pool=(()=>{
       if(!ws.length)return tick().then(()=>m.op==='build'?Core.buildPalette(m.smp,m.K,m.refine):Core.encodeRegion(m));
       const w=ws.reduce((a,b)=>b.load<a.load?b:a);w.load++;m.id=++id;
       return new Promise((res,rej)=>{jobs.set(m.id,{res,rej,w});w.postMessage(m,tr||[]);});},
-    async slot(){start();while(ws.length&&jobs.size>=ws.length*2)await new Promise(r=>waiting.push(r));}
+    async slot(bytes=0){start();const max=Math.max(2,Math.min(ws.length*2,Math.floor(9e8/(bytes||1))));while(ws.length&&jobs.size>=max)await new Promise(r=>waiting.push(r));}
   };
 })();
 const tick=()=>new Promise(r=>setTimeout(r,0));
@@ -72,7 +72,7 @@ class GifSink{
     }
     const rec={box,delay};this.recs.push(rec);this.n++;
     const buf=box.buf||(box.w===W&&box.h===H?d.buffer:cutBox(d,W,box));box.buf=null;
-    await Pool.slot();
+    await Pool.slot(W*H*4);
     if(this.err)throw this.err;
     rec.job=Pool.run({buf,w:box.w,h:box.h,local:this.local,K:this.K,mode:o.dither,needT:this.needT,bits:this.bits,lossy:this.lossy,ox:box.x,oy:box.y},[buf])
       .then(r=>{rec.data=r.data;rec.tr=r.tr;this.bytes+=r.data.length+18;},e=>{this.err=e;});
@@ -136,7 +136,7 @@ class Mp4Sink{
   async init(){
     if(!window.VideoEncoder)throw new Error('Bu tarayıcı MP4 kodlamayı desteklemiyor. GIF veya WebP seçin.');
     const{W,H,o}=this,base={width:W,height:H,bitrate:Mp4Sink.bitrate(W,H,o.fps,o.mp4q),framerate:Math.max(1,Math.round(o.fps)),avc:{format:'avc'}};let cfg=null;
-    for(const codec of['avc1.640033','avc1.64002a','avc1.4d002a','avc1.42e02a','avc1.42e01f'])try{const c={...base,codec};if((await VideoEncoder.isConfigSupported(c)).supported){cfg=c;break;}}catch(e){}
+    for(const codec of['avc1.640033','avc1.640034','avc1.64002a','avc1.4d002a','avc1.42e02a','avc1.42e01f'])try{const c={...base,codec};if((await VideoEncoder.isConfigSupported(c)).supported){cfg=c;break;}}catch(e){}
     if(!cfg)throw new Error('Bu bilgisayarda H.264 kodlayıcı bulunamadı. GIF veya WebP seçin.');
     this.enc=new VideoEncoder({error:e=>{this.err=e;},output:(c,m)=>{if(m&&m.decoderConfig&&m.decoderConfig.description){const x=m.decoderConfig.description;this.avcC=new Uint8Array(x.buffer?x.buffer.slice(x.byteOffset,x.byteOffset+x.byteLength):x.slice(0));}
       const u=new Uint8Array(c.byteLength);c.copyTo(u);this.s.push({u,key:c.type==='key'});this.bytes+=u.length;}});

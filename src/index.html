@@ -33,7 +33,7 @@ if(location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostn
       <div id="empty"><img src="%%ICON%%" alt=""><h2>Video veya GIF açın</h2><p>Dosyayı buraya sürükleyin. Dosyalarınız bu bilgisayardan çıkmaz.</p><div class="r"><button class="b p" id="eOpen" data-i="open">Dosya seç</button><button class="b" id="eRec" data-i="rec">Ekranı kaydet</button></div><p style="margin:16px 0 0;font-size:12px">MP4, AVI, MOV, MKV, WMV, FLV, MPG, WebM, GIF ve diğerleri; ya da birden çok görsel</p></div>
       <div id="stage" class="chk" hidden><canvas id="cv"></canvas><div id="ovl"></div></div>
       <div id="outV" hidden style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"></div>
-      <div id="busy" hidden role="status"><span id="busyT"></span><progress id="busyP" max="1" style="margin:6px 0 0"></progress></div>
+      <div id="busy" hidden role="status"><span id="busyT"></span><progress id="busyP" max="1" style="margin:6px 0 0"></progress><button class="b w" id="busyX" hidden style="margin-top:8px">İptal</button></div>
     </div>
     <div class="trans off" data-need><span class="tm" id="tNow">0:00,00</span><button class="b ic q" id="prev" data-i="prev" title="Önceki kare (←)" aria-label="Önceki kare"></button><button class="b ic" id="play" data-i="play" title="Oynat (Boşluk)" aria-label="Oynat veya duraklat"></button><button class="b ic q" id="next" data-i="next" title="Sonraki kare (→)" aria-label="Sonraki kare"></button><span class="tm" id="tFr"></span></div>
   </section>
@@ -45,8 +45,8 @@ if(location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostn
     </div>
     <div class="sec"><h3>Hazır ayarlar</h3><div class="r"><button class="b" data-act="preset" data-v="Dengeli">Dengeli</button><button class="b" data-act="preset" data-v="Küçük dosya">Küçük dosya</button><button class="b" data-act="preset" data-v="Yüksek kalite">Yüksek kalite</button><button class="b" data-act="preset" data-v="Sunum">Sunum</button><button class="b" data-act="preset" data-v="E-posta">E-posta (8 MB)</button></div></div>
     <div class="sec">
-      <div class="f"><label for="oW">Boyut (px)</label><input id="oW" type="number" min="4" max="1920" aria-label="Genişlik"><span>×</span><input id="oH" type="number" min="4" max="1920" aria-label="Yükseklik"></div>
-      <div class="f"><label class="ck" style="flex:1;margin:0;color:inherit"><input type="checkbox" data-b="lock">Oranı koru</label><button class="b" data-act="wsrc">Özgün boyut</button></div>
+      <div class="f"><label for="oW">Boyut (px)</label><input id="oW" type="number" min="4" max="4096" aria-label="Genişlik"><span>×</span><input id="oH" type="number" min="4" max="4096" aria-label="Yükseklik"></div>
+      <div class="f"><label class="ck" style="flex:1;margin:0;color:inherit"><input type="checkbox" data-b="lock">Oranı koru</label><select id="oQ" aria-label="Hazır boyut" style="flex:0 0 138px"><option value="" hidden>Özel</option><option value="0">Özgün</option><option value="2160">4K (2160p)</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select></div>
       <div class="f" data-kind="video"><label for="oF">Kare hızı</label><input class="g" id="oF" type="number" data-b="fps" min="0.5" max="50" step="any"><button class="b" data-act="fpsrc" title="Videonun kendi kare hızı">Videodan</button></div>
       <div class="f" data-fmt="gif webp"><label for="oT">Hedef (MB)</label><input class="g" id="oT" type="number" data-x="target" min="0" max="2000" step="any"><span class="h" style="margin:0">0 = kapalı</span></div>
     </div>
